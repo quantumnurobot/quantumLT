@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Basic FX Heatmap (Mock)</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <style>
+    body { font-family: system-ui, Arial, sans-serif; background: #111827; color: #e5e7eb; margin: 0; }
+    .wrap { max-width: 760px; margin: 24px auto; padding: 0 16px; }
+    h1 { font-size: 18px; margin: 0 0 12px; }
+    .row { display: flex; gap: 8px; align-items: center; margin-bottom: 12px; }
+    button, select {
+      background: #1f2937; color: #e5e7eb; border: 1px solid #374151; border-radius: 8px;
+      padding: 8px 12px; cursor: pointer;
+    }
+    button:hover { background: #273244; }
+    .card { background: #0f172a; border: 1px solid #1f2937; border-radius: 12px; padding: 12px; }
+    table { width: 100%; border-collapse: collapse; font-size: 14px; }
+    th, td { padding: 8px; text-align: center; border-bottom: 1px solid #1f2937; }
+    thead th { position: sticky; top: 0; background: #0b1222; }
+    .cell { border-radius: 6px; padding: 6px 8px; display: inline-block; min-width: 64px; }
+    .up { background: #063; color: #cff; }
+    .down { background: #600; color: #ffd6d6; }
+    .flat { background: #243147; color: #e5e7eb; }
+    .legend { font-size: 12px; color: #9ca3af; margin-top: 8px; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>Basic FX Heatmap (Mock)</h1>
+    <div class="row">
+      <label for="tf">Timeframe</label>
+      <select id="tf">
+        <option value="5m">5m</option>
+        <option value="15m">15m</option>
+        <option value="30m">30m</option>
+        <option value="1h">1h</option>
+      </select>
+      <button id="refresh">Refresh</button>
+    </div>
+
+    <div class="card">
+      <table id="heatmap"></table>
+      <div class="legend">Green = base stronger, Red = quote stronger, Neutral = flat</div>
+    </div>
+  </div>
+
+  <script>
+    const CCY = ["USD","EUR","GBP","JPY"];
+
+    function randn(mean=0, std=1) {
+      let u=0, v=0;
+      while(u===0) u=Math.random(); while(v===0) v=Math.random();
+      return mean + std * Math.sqrt(-2*Math.log(u)) * Math.cos(2*Math.PI*v);
+    }
+
+    function genMock(tf) {
+      // Base strengths per currency, small noise varies by timeframe
+      const tfNoise = { "5m": 0.9, "15m": 0.8, "30m": 0.7, "1h": 0.6 }[tf] || 0.8;
+      const strength = {};
+      CCY.forEach(c => strength[c] = Math.max(-2, Math.min(2, randn(0, tfNoise))));
+      const M = {};
+      CCY.forEach(r => {
+        M[r] = {};
+        CCY.forEach(c => {
+          if (r === c) { M[r][c] = null; return; }
+          const diff = strength[r] - strength[c] + randn(0, 0.25);
+          M[r][c] = diff; // >0 row stronger, <0 column stronger
+        });
+      });
+      return { M, tf };
+    }
+
+    function cls(v) {
+      if (v === null) return "flat";
+      if (v > 0.15) return "up";
+      if (v < -0.15) return "down";
+      return "flat";
+    }
+
+    function fmt(v) {
+      if (v === null) return "—";
+      const pct = (v * 10).toFixed(1);
+      return (v>0?"+":"") + pct + "%";
+    }
+
+    function render(table, data) {
+      const { M } = data;
+      const head = ["<thead><tr><th></th>"];
+      CCY.forEach(c => head.push(`<th>${c}</th>`));
+      head.push("</tr></thead>");
+      const body = ["<tbody>"];
+      CCY.forEach(r => {
+        const row = [`<tr><th>${r}</th>`];
+        CCY.forEach(c => {
+          const v = M[r][c];
+          row.push(`<td><span class="cell ${cls(v)}">${fmt(v)}</span></td>`);
+        });
+        row.push("</tr>");
+        body.push(row.join(""));
